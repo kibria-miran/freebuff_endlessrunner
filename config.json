@@ -1,0 +1,119 @@
+{
+  "window": {"logical_w": 960, "logical_h": 540, "fps": 60, "default_w": 1280, "default_h": 720},
+  "player": {
+    "base_hp": 10, "max_hp_cap": 14, "run_speed": 220, "crouch_speed": 100,
+    "gravity": 1400, "max_fall": 620, "jump_velocity": -490, "jump_cut": 0.5,
+    "air_control": 0.85, "coyote_frames": 6, "jump_buffer_frames": 6,
+    "roll_frames": 16, "roll_speed": 525, "roll_iframe_start": 2, "roll_iframe_end": 11,
+    "roll_stamina": 25, "hurt_iframes": 45, "death_frames": 36,
+    "knockback_x": 180, "knockback_y": -140,
+    "stamina_max": 100, "stamina_regen": 35, "stamina_delay": 0.6,
+    "guard_break_frames": 30, "body_w": 22, "body_h": 44, "crouch_h": 28,
+    "ladder_speed": 110, "drop_frames": 12
+  },
+  "combat": {
+    "perfect_frames": 5, "parry_frames": 12,
+    "perfect_hitstop": 8, "parry_hitstop": 4, "perfect_stun": 45, "std_stagger": 20,
+    "std_stamina": 10, "guard_stamina": 20, "block_dmg_mult": 0.3,
+    "guard_hitstop": 4, "normal_hitstop": 4, "heavy_hitstop": 5,
+    "heavy_guard_stagger": 36, "backstab_damage": 6, "backstab_bonus_hp": 1,
+    "light": [
+      {"name": "light_1", "startup": 6, "active": 4, "recovery": 10, "damage": 2, "stamina": 15, "range": 50},
+      {"name": "light_2", "startup": 6, "active": 4, "recovery": 12, "damage": 2, "stamina": 15, "range": 52},
+      {"name": "light_3", "startup": 10, "active": 5, "recovery": 16, "damage": 3, "stamina": 15, "range": 58}
+    ],
+    "heavy": {"name": "heavy", "startup": 18, "active": 6, "recovery": 22, "damage": 4, "stamina": 30, "range": 62},
+    "jump_attack": {"name": "jump_attack", "startup": 4, "active": 10, "recovery": 10, "damage": 3, "stamina": 10, "range": 48},
+    "riposte": {"name": "riposte", "startup": 4, "active": 6, "recovery": 14, "damage": 5, "stamina": 0, "range": 68, "hitstop": 8}
+  },
+  "enemies": {
+    "swordsman": {
+      "name": "Palace Swordsman", "hp": 4, "speed": 95, "vision": 180, "angle": 60,
+      "patrol_tiles": 2, "shards": [7, 12],
+      "attacks": {
+        "quick_slash": {"windup": 16, "active": 6, "recovery": 20, "damage": 1, "range": 54},
+        "lunge_thrust": {"windup": 22, "active": 8, "recovery": 26, "damage": 2, "range": 82, "lunge": 260}
+      }
+    },
+    "archer": {
+      "name": "Citadel Archer", "hp": 3, "speed": 80, "vision": 280, "angle": 70,
+      "patrol_tiles": 1.5, "shards": [7, 12], "keep_min": 150, "keep_max": 240, "retreat": 90,
+      "attacks": {
+        "aimed_arrow": {"windup": 28, "active": 6, "recovery": 22, "damage": 2, "range": 0, "projectile": "arrow"}
+      }
+    },
+    "shield_bearer": {
+      "name": "Heavy Shield-Bearer", "hp": 7, "speed": 65, "vision": 150, "angle": 60,
+      "patrol_tiles": 1.5, "shards": [11, 17], "shield": true,
+      "attacks": {
+        "shield_bash": {"windup": 24, "active": 8, "recovery": 30, "damage": 2, "range": 50},
+        "overhead_cleave": {"windup": 30, "active": 8, "recovery": 34, "damage": 3, "range": 64}
+      }
+    },
+    "sand_wraith": {
+      "name": "Sand Wraith", "hp": 5, "speed": 140, "vision": 220, "angle": 70,
+      "patrol_tiles": 2, "shards": [11, 16], "teleport_cooldown": 300, "teleport_frames": 18,
+      "backstab_kill": true,
+      "attacks": {
+        "shadow_dash_slash": {"windup": 20, "active": 6, "recovery": 18, "damage": 2, "range": 68, "lunge": 300}
+      }
+    },
+    "iron_warden": {
+      "name": "The Iron Warden", "hp": 14, "speed": 75, "vision": 190, "angle": 80,
+      "patrol_tiles": 0, "shards": [0, 0], "boss": true, "shield": true, "key_drop": true,
+      "attacks": {
+        "warden_charge": {"windup": 28, "active": 16, "recovery": 32, "damage": 3, "range": 40, "lunge": 825},
+        "ground_slam": {"windup": 32, "active": 8, "recovery": 36, "damage": 3, "range": 0, "aoe_radius": 64},
+        "shield_sweep": {"windup": 20, "active": 6, "recovery": 24, "damage": 2, "range": 62}
+      }
+    },
+    "vizier": {
+      "name": "The Grand Vizier", "hp": 18, "speed": 112, "vision": 320, "angle": 90,
+      "patrol_tiles": 0, "shards": [0, 0], "boss": true, "final_boss": true,
+      "attacks": {
+        "royal_slash": {"windup": 18, "active": 6, "recovery": 20, "damage": 2, "range": 60},
+        "royal_thrust": {"windup": 22, "active": 8, "recovery": 26, "damage": 2, "range": 88, "lunge": 200},
+        "double_slash": {"combo": [
+          {"windup": 16, "active": 5, "recovery": 10, "damage": 2, "range": 60},
+          {"windup": 14, "active": 6, "recovery": 26, "damage": 2, "range": 62}
+        ]},
+        "summon_sand_hands": {"windup": 28, "active": 10, "recovery": 24, "damage": 0, "range": 0, "summon": 3},
+        "finisher_combo": {"combo": [
+          {"windup": 12, "active": 8, "recovery": 4, "damage": 2, "range": 62},
+          {"windup": 12, "active": 8, "recovery": 4, "damage": 2, "range": 64},
+          {"windup": 18, "active": 6, "recovery": 32, "damage": 3, "range": 70}
+        ]}
+      }
+    }
+  },
+  "stealth": {
+    "detect_rate": 90, "shadow_mult": 0.45, "decay_rate": 25,
+    "hearing_run": 110, "hearing_roll": 130, "hearing_rate": 60,
+    "alert_threshold": 40, "detect_threshold": 100, "ripple_radius": 220,
+    "alert_timeout": 180, "idle_wait": [50, 110]
+  },
+  "difficulty": {
+    "easy": {"label": "Easy", "perfect_frames": 8, "parry_frames": 18, "dmg_mult": 0.75, "shard_mult": 1.25, "sand_echo": true, "hard_spikes": false},
+    "normal": {"label": "Normal", "perfect_frames": 5, "parry_frames": 12, "dmg_mult": 1.0, "shard_mult": 1.0, "sand_echo": true, "hard_spikes": false},
+    "hard": {"label": "Hard", "perfect_frames": 4, "parry_frames": 9, "dmg_mult": 1.5, "shard_mult": 1.0, "sand_echo": false, "hard_spikes": true}
+  },
+  "charms": {
+    "glass": {"name": "Charm of Glass", "price": 120, "desc": "+2 frames of Perfect Parry window."},
+    "shadow_cloak": {"name": "Shadow Cloak", "price": 150, "desc": "Enemy vision range is 30% shorter."},
+    "sandsteppers": {"name": "Sandsteppers", "price": 180, "desc": "Dodge Roll costs 20% less stamina."},
+    "bloodstone": {"name": "Bloodstone", "price": 200, "desc": "A Stealth Backstab restores 1 HP."}
+  },
+  "altar_costs": [50, 100, 150, 250],
+  "stamina_elixir": {"price": 45, "fast_regen_seconds": 10, "fast_regen_mult": 2.5},
+  "vial": {"price": 30, "heal": 3},
+  "hazards": {
+    "spikes_damage": 2, "pit_damage": 3, "pendulum_damage": 3, "pendulum_period": 120,
+    "chandelier_damage": 8, "chandelier_gravity": 1200, "chandelier_aoe": 96,
+    "crumbling_shake": 0.5, "crumbling_respawn": 3.0,
+    "sand_hand_warning": 24, "sand_hand_erupt": 6, "sand_hand_hold": 30, "sand_hand_collapse": 12, "sand_hand_damage": 2
+  },
+  "camera": {"lerp": 0.12, "lookahead": 60, "trauma_decay": 2.5, "max_shake": 10},
+  "vfx": {"max_particles": 150, "max_shake": 10, "trauma_decay": 2.5},
+  "shards": {"crate_chance": 0.4, "vial_chance": 0.15, "crate_shards": [5, 15], "chest_bonus_stage2": 50, "cracked_bonus": 15},
+  "ng_plus": {"enemy_hp_mult": 1.4}
+}
