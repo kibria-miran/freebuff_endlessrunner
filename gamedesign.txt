@@ -1,0 +1,331 @@
+================================================================================
+SANDGLASS PRINCE — PRODUCTION GAME DESIGN & ARCHITECTURE DOCUMENT (v3.1 FINAL)
+================================================================================
+Genre:       2D Side-Scrolling Action-Platformer / Stealth-Combat
+Engine:      Python 3.11+ / Pygame-CE (Fixed 60 FPS Timestep, dt = 1/60s)
+Resolution:  960x540 (Internal Logical) -> Integer/Aspect Scaled to 1280x720 / 1920x1080
+Target:      PC (Windows / Linux / macOS)
+
+================================================================================
+1. HIGH CONCEPT, STORY & WORLD
+================================================================================
+1.1 Premise
+You play as the exiled Prince of a fallen desert kingdom. The Grand Vizier has
+shattered the Royal Hourglass, corrupting the palace guards with living sand and
+trapping the Citadel in a fractured time loop. Armed with a curved shamshir
+and a fragment of the Sandglass, you must infiltrate the Citadel, master
+parry-driven swordplay and shadow stealth, and defeat the Vizier.
+
+1.2 Core Pillars
+1. Deliberate Parry & Riposte Combat: Every melee duel is a rhythm test.
+   Reading enemy windups, timing parries, and managing stamina matters more than
+   button-mashing.
+2. Shadow Stealth & Verticality: Shadow zones hide the Prince from enemy vision
+   cones, enabling lethal backstabs or bypassing heavy patrols.
+3. Responsive Game Feel: 60 FPS fixed-timestep physics, hitstop frames,
+   directional knockback, camera shake, and crisp audio-visual telegraphs.
+
+1.3 Progression & Collectibles
+- Sand Shards: Dropped by enemies and breakables. Used at Hourglass Altars
+  (HP upgrades) and the Sand Merchant (Charms, Vials, Lore).
+- Hourglass Altars (Checkpoints): Save progress, refill HP/Stamina, upgrade
+  Max HP, and equip owned Charms.
+- Royal Seals: 3 per stage x 5 stages = 15 total. Collecting all 15 unlocks
+  the True Ending and Boss Rush mode.
+
+================================================================================
+2. SYSTEM ARCHITECTURE & DIRECTORY STRUCTURE
+================================================================================
+2.1 Directory Layout
+sandglass_prince/
+├── main.py                     # Entrypoint, CLI args, crash handler, game boot
+├── config.json                 # Centralized tuning (parry, stamina, enemies, VFX)
+├── tools/
+│   └── ascii_to_level.py       # Converts ASCII stage maps -> data/levels/*.json
+├── core/
+│   ├── loop.py                 # Fixed-timestep (1/60s) accumulator & delta clamp
+│   ├── input_manager.py        # Buffered inputs, coyote time, key rebinding
+│   ├── camera.py               # Smooth follow, lookahead, trauma-based shake
+│   ├── event_bus.py            # Pub/Sub decoupled events (on_parry, on_death)
+│   ├── resource_manager.py     # Cached sprites, fonts, sounds, JSON loaders
+│   ├── scene_manager.py        # Stack-based scenes (Title, Gameplay, Pause)
+│   ├── platform.py             # OS paths, save dir, sys._MEIPASS resolution
+│   └── logger.py               # Rotating file logger & exception_handler.py
+├── systems/
+│   ├── combat_resolver.py      # Hitbox/hurtbox checks, parry vs block, riposte
+│   ├── detection.py            # Vision cones, LOS raycasts, hearing radius
+│   ├── stealth_combat.py       # Backstab triggers & shadow-zone multipliers
+│   ├── game_feel.py            # Hitstop freeze frames, knockback, screen flash
+│   ├── health_system.py        # HP, invulnerability frames (i-frames), death
+│   ├── stamina_system.py       # Stamina drain, regen delay, guard break
+│   ├── animator.py             # Frame-driven sprite animation & flash frames
+│   ├── vfx_manager.py          # Particles, dust puffs, sword trails, sparks
+│   ├── save_manager.py         # JSON save slots, checkpoint state, settings
+│   └── ai/
+│       ├── memory.py           # Last-known player position & search timers
+│       ├── navigation.py       # Platform edge checks, jump/drop-down links
+│       ├── pursuit_controller.py
+│       └── communication.py    # Squad alert ripples & callouts
+├── entities/
+│   ├── player.py               # Player controller & stats
+│   ├── player_states/          # base, context, locomotion, defense, combat
+│   ├── enemy.py                # Base Enemy class
+│   ├── states/                 # idle, patrol, alert, approach, windup, active,
+│   │                           # recovery, stunned, hurt, dead
+│   ├── swordsman.py            # Standard melee guard
+│   ├── archer.py               # Ranged guard with retreat behavior
+│   ├── shield_bearer.py        # Heavy guard (requires roll-behind or heavy)
+│   ├── sand_wraith.py          # Fast, teleporting/ambush late-game enemy
+│   ├── sand_hand.py            # Floor trap entity (WARNING->ERUPT->HOLD->COLLAPSE)
+│   ├── vizier.py               # 3-Phase Final Boss
+│   └── npc.py                  # Lore NPCs & Sand Merchant
+├── world/
+│   ├── level.py                # Tile colliders, shadow zones, entity updates
+│   ├── level_loader.py         # JSON level parser & entity spawner
+│   ├── hazards.py              # Spikes, swinging blades, crumbling floors, acid
+│   └── renderer.py             # Layered parallax, lighting, debug overlays
+├── ui/
+│   ├── scenes.py               # Title, Gameplay, Pause, GameOver, Victory, Credits
+│   ├── hud.py                  # Health/Stamina bars, Boss HP, Shard counter
+│   └── dialogue.py             # Typewriter dialogue box & portrait renderer
+├── audio/
+│   └── audio_manager.py        # Music crossfade, SFX pooling, silent fallback
+├── data/levels/                # stage_01.json ... stage_05.json
+└── tests/                      # Pytest unit & integration tests
+
+2.2 Core Loop & Fixed Timestep
+- Logic ticks at a strict 60 Hz (dt = 1/60s).
+- Frame time is clamped (max 0.25s) to prevent spiral of death on lag spikes.
+- Hitstop pauses entity/physics updates for N frames (4f on hit, 8f on perfect
+  parry) while still rendering camera shake and VFX.
+
+================================================================================
+3. PLAYER MECHANICS, CONTROLS & COMBAT
+================================================================================
+3.1 Locked Controls (Keyboard / Gamepad)
+- Move Left/Right: A/D or Arrow Keys (Gamepad: D-Pad / Left Stick, deadzone 0.20)
+- Jump:            Space / W / Up (Gamepad: A / Cross)
+- Crouch / Drop:   S / Down (Gamepad: B / Circle on 1-way platforms)
+- Light Attack:    J / Z / Left Click (Gamepad: X / Square)
+- Heavy / Riposte: K / X (Gamepad: Y / Triangle)
+- Parry / Block:   L / C / Right Click (Gamepad: LB / L1)
+- Dodge Roll:      Left Shift (Gamepad: RB / R1)
+- Interact / Talk: E (Gamepad: D-Pad Up only)
+- Gamepad UI: Auto-switches button prompts on last-used device; triggers light
+  rumble on Perfect Parry (120ms) and Player Hurt (200ms).
+
+3.2 Player Physics & Moveset Numbers
+- Base HP: 10 (upgradable to 14).
+- Run Speed: 220 px/s | Crouch Speed: 100 px/s
+- Gravity: 1400 px/s^2 | Max Fall Speed: 620 px/s
+- Jump Velocity: -490 px/s (Peak height ~85 px / 2.6 tiles)
+- Air Control: 85% of ground acceleration; releasing Jump early cuts upward
+  velocity by 50%.
+- Coyote Time: 6 frames (100ms) | Jump Buffer: 6 frames (100ms)
+- Dodge Roll: 16 frames total, 140 px distance (525 px/s), 10 i-frames
+  (frames 2–11), 25 stamina, passes through enemy hurtboxes.
+- Player Hurt & Death:
+  * On Hit: 45f (0.75s) post-hit i-frames, knockback (180 px/s X, -140 px/s Y).
+  * On Death: 36f (0.6s) collapse animation -> Game Over / Respawn screen.
+
+3.3 Hybrid Parry, Block & Combat
+- Parry Window (12 frames / 200ms total):
+  * Frames 1–5 (0–83ms): PERFECT PARRY (0 stamina, 0 dmg, 8f hitstop, 45f stun,
+    gold spark VFX, opens 2.5x Riposte window).
+  * Frames 6–12 (83–200ms): STANDARD PARRY (10 stamina, 0 dmg, 4f hitstop,
+    20f stagger, no Riposte).
+  * Holding Parry after frame 12: GUARD BLOCK (70% dmg reduction, 20 stamina/hit).
+    If stamina hits 0 -> Guard Break (30f stun).
+- Light Attack Combo (15 stamina/swing):
+  * Hit 1: 6f/4f/10f (2 dmg) -> Hit 2: 6f/4f/12f (2 dmg) -> Hit 3: 10f/5f/16f (3 dmg).
+- Heavy Attack (K, 30 stamina): 18f/6f/22f (4 dmg, breaks Shield-Bearer guard).
+- Jump Attack: 3 dmg.
+- Riposte (K during 45f Perfect Parry stun): 4f/6f/14f (5 dmg, 8f hitstop).
+- Stealth Backstab: 6 dmg (instant kill on Swordsman, Archer, Sand Wraith).
+  Must be crouched OR inside a Shadow Zone, approaching an IDLE/PATROL enemy
+  from behind.
+
+3.4 Stamina & Death/Respawn Economy
+- Base Stamina: 100. Regen: 35/sec after 0.6s delay following any drain.
+- On Death: Lose 50% of unbanked Sand Shards (drop a recoverable Sand Echo at
+  death spot; dying again before reclaiming loses it). Respawn at last Altar
+  with full HP/Stamina; all non-boss enemies respawn.
+
+3.5 Hourglass Altars vs. Sand Merchant
+- Hourglass Altars: Save, refill HP/Stamina, equip up to 2 owned Charms, and
+  buy HP Upgrades (+1 Max HP, 10->14): 50 / 100 / 150 / 250 Shards.
+- Sand Merchant (Stage 2 & Stage 4): Sells Charms & Consumables:
+  * Stage 2 Stock: Health Sand Vial (30 Shards, restores 3 HP), Charm of Glass
+    (120 Shards, +2f Perfect Parry window), Shadow Cloak (150 Shards, -30%
+    enemy vision cone range).
+  * Stage 4 Stock: Health Sand Vial (30 Shards), Stamina Elixir (45 Shards),
+    Sandsteppers (180 Shards, -20% Roll stamina cost), Bloodstone (200 Shards,
+    +1 HP on Stealth Backstab).
+- Pickups, Interactables & Breakables:
+  * Health Sand Vial: Restores 3 HP.
+  * Stamina Elixir: Instant full stamina + 10s fast regen.
+  * Iron Key (dropped by Iron Warden in Stage 3) & Wall Levers: Open locked
+    gates/bridges.
+  * Breakable Pots/Crates: 1 hit to break; 40% chance for 5-15 Shards, 15%
+    Health Vial.
+
+3.6 Difficulty Modes
+- Easy: 1.5x Parry Window (18f: 8f Perf / 10f Std), 0.75x enemy attack dmg, +25% Shards.
+- Normal: 1.0x Parry Window (12f: 5f / 7f), 1.0x enemy attack dmg.
+- Hard: 0.75x Parry Window (9f: 4f / 5f), 1.5x enemy attack dmg, no Sand Echo.
+(Note: Environmental hazards & chandeliers always deal flat unscaled damage.)
+
+================================================================================
+4. STEALTH, ENEMIES & BOSS FIGHTS
+================================================================================
+4.1 Stealth & Detection Numbers
+- Awareness Meter: 0 to 100 per enemy.
+  * Unaware (0–39): IDLE/PATROL.
+  * Suspicious (40–99): ALERT (investigates last-known position).
+  * Detected (100): APPROACH / COMBAT.
+- Detection Rate: +90/sec in lit forward cone; x0.45 multiplier when player is
+  in a Shadow Zone; decays at -25/sec when out of sight.
+- Hearing Radius: Running 110 px, Rolling 130 px, Crouching 0 px (silent).
+- Alert Ripple: Entering ALERT emits a 220 px sound ripple to nearby allies.
+
+4.2 Enemy Roster & Frame Data
+1. Palace Swordsman (HP 4, Speed 95 px/s, Vision 180 px / 60 deg):
+   - `quick_slash`: 16f/6f/20f (1 dmg) | `lunge_thrust`: 22f/8f/26f (2 dmg).
+2. Citadel Archer (HP 3, Speed 80 px/s, Vision 280 px):
+   - Behavior: Keeps 150–240 px distance; retreats if player < 90 px.
+   - `aimed_arrow`: 28f windup (glint telegraph), fires arrow (340 px/s, 1.8s
+     lifetime, 2 dmg). Arrows are parryable and reflect back for 3 dmg!
+3. Heavy Shield-Bearer (HP 7, Speed 65 px/s, Vision 150 px):
+   - Blocks frontal Light/Arrow hits. Vulnerable to Heavy (K), Roll-behind,
+     Jump Attack, or Parrying its Bash.
+   - `shield_bash`: 24f/8f/30f (2 dmg) | `overhead_cleave`: 30f/8f/34f (3 dmg).
+4. Sand Wraith (HP 5, Speed 140 px/s, Vision 220 px):
+   - Ambush Teleport: Vanishes 18f, reappears 48 px behind player (5s cooldown).
+   - `shadow_dash_slash`: 20f/6f/18f (2 dmg).
+5. Sand Hand (Trap Entity):
+   - States: WARNING (24f rumble) -> ERUPT (6f, 2 dmg) -> HOLD (30f) -> COLLAPSE (12f).
+6. Stage 3 Mini-Boss: The Iron Warden (HP 14, Speed 75 px/s):
+   - `warden_charge`: 28f/16f/32f (3 dmg, 220 px dash).
+   - `ground_slam`: 32f/8f/36f (3 dmg, 64 px AoE).
+   - `shield_sweep`: 20f/6f/24f (2 dmg). Drops Reliquary Key + 100 Shards.
+
+4.3 Final Boss: The Grand Vizier (HP 18)
+- Arena: 640 px wide (20 tiles) with 2 side pillars.
+- Phase 1 (18 -> 13 HP, while HP >= 13): `royal_slash` (18f/6f/20f, 2 dmg),
+  `royal_thrust` (22f/8f/26f, 2 dmg), `double_slash` (16f/5f/10f -> 14f/6f/26f).
+- Phase Transitions (at HP <= 12 and HP <= 6): 45f Sand Surge (damage immune,
+  gentle push to center).
+- Phase 2 (12 -> 7 HP): Adds `summon_sand_hands` (28f/10f/24f, spawns 2–3
+  SandHands, max 3 concurrent).
+- Phase 3 (6 -> 0 HP): Faster cadence, max 4 SandHands, adds `finisher_combo`
+  (12f/4f/8f -> 12f/4f/8f -> 18f/6f/32f, 2+2+3 dmg).
+
+================================================================================
+5. STAGES, TILE MAPS & HAZARDS
+================================================================================
+5.1 ASCII Legend & Level Generator (`tools/ascii_to_level.py`)
+- Write `tools/ascii_to_level.py` to parse ASCII maps into `data/levels/stage_0X.json`.
+- Level Solvability Rules: Max jump gap is 4 tiles wide and 2 tiles high;
+  `tools/ascii_to_level.py` must validate this, and `test_levels.py` must
+  verify reachability for every Seal and Altar.
+- Tile Chars: `.`=Air(0), `#`=Solid(1), `-`=One-Way(2, press Down+Jump to drop),
+  `H`=Ladder(3), `^`=Spikes(4), `~`=Crumbling(5), `L`=Ledge Grab(6, auto-snap
+  near top corner), `S`=Shadow Zone.
+- Entity Chars: `P`=Player, `s`=Swordsman, `a`=Archer, `b`=Shield-Bearer,
+  `w`=Sand Wraith, `W`=Iron Warden, `V`=Vizier, `A`=Altar, `R`=Royal Seal,
+  `M`=Merchant, `C`=Chronicler, `N`=Lore Note.
+
+5.2 Stage Blueprints (32x32 px tiles, 17 tiles high)
+- Stage 1: The Sunken Dungeons (90x17) — 4 Swordsmen, 1 Note, 3 Seals.
+  * Zone 1 (x=0..30): Cellblock with `S` alcoves & `s` facing away (Backstab).
+  * Zone 2 (x=30..60): Lit hall with `-` overhead beams & 2 `s`, `R` Seal #1
+    on high beam (x=45).
+  * Zone 3 (x=60..90): `^` spike pit, `A` Altar (x=65), `R` Seal #2 high ledge
+    (x=72), `R` Seal #3 behind cracked wall (x=82), `C` Chronicler, `N` Note #1.
+- Stage 2: The Palace Courtyard (100x17) — 5 Swordsmen, 3 Archers, 1 Note, 3 Seals.
+  * Zone 1 (x=0..35): Split high (`-` roofs + `S`, `R` Seal #4) / low (`#` + `s` + `a`).
+  * Zone 2 (x=35..70): Fountain Plaza with pillars for arrow cover, `M` Merchant,
+    `R` Seal #5 above fountain.
+  * Zone 3 (x=70..100): Gatehouse with `A` Altar, `N` Note #2, `R` Seal #6 behind
+    cracked wall (break with Heavy K, 50-Shard chest).
+- Stage 3: The Sunken Cloister (100x17) — 4 Swordsmen, 3 Archers, 2 Shield-Bearers,
+  Iron Warden, 1 Note, 3 Seals.
+  * Zone 1 (x=0..35): `~` crumbling platforms over `^` spike trenches, `R` Seal #7.
+  * Zone 2 (x=35..70): Vertical Bell Tower with `H` ladders, pendulums, `a`, `b`,
+    `R` Seal #8 on top belfry.
+  * Zone 3 (x=70..100): Reliquary Arena (`W` Iron Warden drops Iron Key to
+    unlock Reliquary Gate), `A` Altar, `N` Note #3, `R` Seal #9 behind gate.
+- Stage 4: The Royal Archives (110x17) — 4 Swordsmen, 2 Archers, 2 Shield-Bearers,
+  4 Sand Wraiths, 1 Note, 3 Seals.
+  * Zone 1 (x=0..35): Upper Stacks with `w` Sand Wraith ambushes, `R` Seal #10.
+  * Zone 2 (x=35..75): Reading Hall with `-` tiers, Chandeliers, `M` Merchant,
+    `R` Seal #11 above chandelier.
+  * Zone 3 (x=75..110): Sealed Vault with SandHand traps, `A` Altar, `N` Note #4,
+    `R` Seal #12 behind cracked wall.
+- Stage 5: The Hourglass Sanctum (35x17) — Vizier Boss, 1 Note, 3 Seals.
+  * Zone 1 (x=0..15): Ascent bridge with `A` Altar (respawning here resets the
+    Vizier fight fully), `C` Chronicler, `N` Note #5, `R` Seal #13 (cracked wall),
+    `R` Seal #14 (high alcove).
+  * Zone 2 (x=15..35): 20-tile (640 px) Boss Arena for `V` Vizier. Camera locks
+    centered (`camera_x = arena_center_x - 480`) with 160 px ornate pillar margins.
+    Victory Order: Boss dies -> Secret Vault opens -> Player grabs `R` Seal #15
+    -> Ending cutscene plays.
+
+5.3 Hazards & Chandeliers
+- Spikes (`^`): Flat 2 dmg + respawn at last safe ground tile (on Hard mode,
+  spikes at HP <= 2 are an instant kill).
+- Acid/Sand Pit: Instant respawn at last safe ledge (-3 HP flat).
+- Pendulum: 120f period, flat 3 dmg (8f active at bottom arc).
+- Crumbling (`~`): 30f shake, falls, respawns in 180f.
+- Chandelier (Stage 4): Rope hitbox (16x24 px at `y - 64` above chandelier).
+  Cutting drops chandelier (1200 px/s^2), dealing flat 8 dmg AoE (96 px wide).
+
+================================================================================
+6. UI, AUDIO, SPRITES & PRODUCTION QA
+================================================================================
+6.1 UI Screens, Cutscenes & Modes
+- Title Screen: New Game (select slot 1-3; shows "Overwrite existing slot?"
+  modal if occupied), Continue (loads most recent slot), Settings, Boss Rush
+  (select slot to use its upgrades), Quit.
+- HUD: Top-left HP pips + Stamina bar; Top-right Shards & Seals; Bottom-center
+  Boss HP bar.
+- Settings Menu: Key rebinding UI, Screen-Shake slider, Master/Music/SFX
+  volume sliders, Fullscreen/Integer Scaling, Speedrun Timer toggle.
+- Save System: 3 JSON slots (`save_slot_1..3.json` + `.bak` fallback on corrupt
+  save), autosaves at Altars and Stage completion.
+- Stats & Speedrun: Tracks Deaths, Perfect Parries, Backstabs, Playtime.
+- Cutscenes & Dialogue: Intro (3-panel), Standard Ending (<15 Seals), True
+  Ending (15 Seals). Chronicler & Merchant typewriter dialogue.
+- Boss Rush & NG+: Boss Rush (Iron Warden -> Vizier with 1 Altar rest); NG+
+  (keep Charms/HP, +40% enemy HP, Hard parry windows).
+- Pause / Game Over / Victory / Credits: Instant Altar retry (<1s), scrolling
+  Credits after Ending cutscene.
+- 5 Parchment Notes: 1 hidden per stage detailing the Vizier's Hourglass pact.
+
+6.2 Camera, Parallax, Sprite & Audio Specs (With Fallbacks)
+- Camera: Lerp `0.12`, `60 px` horizontal lookahead, trauma shake (decay
+  `2.5/s`, max offset `10 px`).
+- Parallax & Particles: 3 parallax layers per stage (`0.15x`, `0.4x`, `1.0x`);
+  particles (dust, gold parry sparks, sand burst, ambient motes); budget max
+  16 active entities/room, 150 particles.
+- Sprites (64x64 px): Player (idle 4f, run 8f, jump 2f, fall 2f, crouch 2f,
+  roll 6f, parry 4f, attack_1/2/3 5f, heavy 7f, hurt 3f, dead 6f); Enemies
+  (idle 4f, patrol 6f, windup 4f, active 3f, rec 4f, stunned 3f, hurt 2f,
+  dead 5f); Projectiles (16x8 arrow), Hazards (32x32 spikes, 32x64 pendulum),
+  Pickups (16x16 vial/shard/seal), NPCs (64x64). Missing PNGs fall back to
+  `systems/placeholder_sprites.py`.
+- Audio: `bgm_title.ogg`, `bgm_dungeon.ogg`, `bgm_courtyard.ogg`,
+  `bgm_cloister.ogg`, `bgm_archives.ogg`, `bgm_vizier.ogg`, `bgm_victory.ogg`;
+  SFX: `sfx_step.wav`, `sfx_slash.wav`, `sfx_parry_perf.wav`, `sfx_parry_std.wav`,
+  `sfx_hit.wav`, `sfx_arrow.wav`, `sfx_roll.wav`, `sfx_sand_hand.wav`,
+  `sfx_altar.wav`, `sfx_ui_click.wav`. Missing files use silent dummy Sound.
+
+6.3 Milestones, Debug & Tests
+- Milestones: M1 (Vertical Slice) -> M2 (Stage 1) -> M3 (Stages 2–4) ->
+  M4 (Stage 5 & Boss) -> M5 (Polish, PyInstaller `--onedir` + `sys._MEIPASS`).
+- Debug (F1–F4): F1 Hitboxes/Vision, F2 Hot-reload JSON, F3 God Mode, F4 Skip.
+- Error Handling: Corrupt JSON logs stack trace to `logs/error.log` and shows
+  an in-game error modal.
+- Pytest Suite: `test_combat_resolver.py`, `test_boss_phases.py`,
+  `test_hazards.py`, `test_levels.py`, `test_save_load.py`.
+================================================================================
